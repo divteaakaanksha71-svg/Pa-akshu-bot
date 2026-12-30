@@ -41,34 +41,39 @@ STRICT SECURITY PROTOCOL:
    - Mention which Sub-Agent handled the task at the top of your response.
 """
 
+def get_working_model():
+    try:
+        for m in client_ai.models.list():
+            name = m.name.replace("models/", "")
+            if "gemini" in name and ("flash" in name or "pro" in name or "hydrogen" in name):
+                if "embedding" not in name and "vision" not in name and "tts" not in name:
+                    return name
+    except Exception:
+        pass
+    return "gemini-3.5-flash-lite"
+
+ACTIVE_MODEL = get_working_model()
+
 def ask_gemini(prompt_text=None, audio_path=None):
-    contents = []
-    if audio_path:
-        uploaded_file = client_ai.files.upload(file=audio_path)
-        contents.append(uploaded_file)
-    if prompt_text:
-        contents.append(prompt_text)
+    try:
+        contents = []
+        if audio_path:
+            uploaded_file = client_ai.files.upload(file=audio_path)
+            contents.append(uploaded_file)
+        if prompt_text:
+            contents.append(prompt_text)
 
-    # उपलब्ध लेटेस्ट मॉडेल्सची यादी (जो चालेल तो आपोआप निवडेल)
-    models_to_try = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-4-hydrogen", "gemini-2.5-pro"]
-    
-    for model_name in models_to_try:
-        try:
-            response = client_ai.models.generate_content(
-                model=model_name,
-                contents=contents,
-                config=types.GenerateContentConfig(
-                    system_instruction=SYSTEM_INSTRUCTION,
-                    temperature=0.3
-                )
+        response = client_ai.models.generate_content(
+            model=ACTIVE_MODEL,
+            contents=contents,
+            config=types.GenerateContentConfig(
+                system_instruction=SYSTEM_INSTRUCTION,
+                temperature=0.3
             )
-            return response.text
-        except Exception as e:
-            if "404" in str(e) or "NOT_FOUND" in str(e):
-                continue
-            raise e
-    return "मॉडेल उपलब्ध नाही, कृपया API तपासा."
-
+        )
+        return response.text
+    except Exception as e:
+        return f"⚠️ तांत्रिक अडचण (Model: {ACTIVE_MODEL}): {str(e)}"
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -76,7 +81,7 @@ bot = discord.Client(intents=intents)
 
 @bot.event
 async def on_ready():
-    print(f'PA-One Logged in as {bot.user}')
+    print(f'PA-One Logged in as {bot.user} using model {ACTIVE_MODEL}')
 
 @bot.event
 async def on_message(message):
@@ -127,6 +132,9 @@ async def on_message(message):
             full_prompt = f"Channel: #{channel_name} | Security Status: {tag}\nUser Message: {message.content}"
             reply = ask_gemini(prompt_text=full_prompt)
 
+        if not reply:
+            reply = "क्षमस्व, उत्तर तयार होऊ शकले नाही."
+
         for i in range(0, len(reply), 1900):
             await message.reply(reply[i:i+1900])
 
@@ -137,3 +145,4 @@ def run_web():
 if __name__ == "__main__":
     threading.Thread(target=run_web).start()
     bot.run(DISCORD_TOKEN)
+

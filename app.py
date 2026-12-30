@@ -49,15 +49,26 @@ def ask_gemini(prompt_text=None, audio_path=None):
     if prompt_text:
         contents.append(prompt_text)
 
-    response = client_ai.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=contents,
-        config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_INSTRUCTION,
-            temperature=0.3
-        )
-    )
-    return response.text
+    # उपलब्ध लेटेस्ट मॉडेल्सची यादी (जो चालेल तो आपोआप निवडेल)
+    models_to_try = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-4-hydrogen", "gemini-2.5-pro"]
+    
+    for model_name in models_to_try:
+        try:
+            response = client_ai.models.generate_content(
+                model=model_name,
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    system_instruction=SYSTEM_INSTRUCTION,
+                    temperature=0.3
+                )
+            )
+            return response.text
+        except Exception as e:
+            if "404" in str(e) or "NOT_FOUND" in str(e):
+                continue
+            raise e
+    return "मॉडेल उपलब्ध नाही, कृपया API तपासा."
+
 
 intents = discord.Intents.default()
 intents.message_content = True
